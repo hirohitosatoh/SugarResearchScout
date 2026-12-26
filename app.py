@@ -21,7 +21,7 @@ class UI:
         self.c=connect()
         self.busy=False
         self.events=queue.Queue()
-        root.title('Research Agent   /   文献レビュー')
+        root.title('SugarResearchScout   /   文献レビュー')
         root.geometry('1140x755')
         root.minsize(910,620)
         root.configure(bg='#edf2f4')
@@ -39,7 +39,7 @@ class UI:
         st.map('Treeview',background=[('selected','#c8eee6')],foreground=[('selected','#11534d')])
         head=tk.Frame(root,bg='#153240')
         head.pack(fill='x')
-        tk.Label(head,text='  Research Agent    /    文献レビュー',font=('Yu Gothic UI',15,'bold'),fg='white',bg='#153240',pady=13).pack(side='left')
+        tk.Label(head,text='  SugarResearchScout    /    文献レビュー',font=('Yu Gothic UI',15,'bold'),fg='white',bg='#153240',pady=13).pack(side='left')
         self.usage=tk.StringVar(value='Codex 利用枠  未取得')
         tk.Label(head,textvariable=self.usage,bg='#153240',fg='#a6e8d9',padx=15).pack(side='right')
         bar=ttk.Frame(root)

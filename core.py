@@ -6,7 +6,18 @@ import xml.etree.ElementTree as ET
 import unicodedata
 
 ROOT = Path(__file__).resolve().parent
-HOME = Path(os.environ.get("RESEARCH_AGENT_HOME") or Path(os.getenv("LOCALAPPDATA",Path.home()))/"ResearchAgent")
+def data_home():
+    override = os.getenv("SUGAR_RESEARCH_SCOUT_HOME") or os.getenv("RESEARCH_AGENT_HOME")
+    if override:
+        return Path(override)
+    base = Path(os.getenv("LOCALAPPDATA", Path.home()))
+    current = base / "SugarResearchScout"
+    legacy = base / "ResearchAgent"
+    if not (current / "research.db").exists() and (legacy / "research.db").is_file():
+        return legacy
+    return current
+
+HOME = data_home()
 DB = HOME/"research.db"
 DEFAULT = 'all:"motion inbetweening" OR all:"motion authoring" OR all:"interactive motion generation" OR all:"human motion synthesis" OR all:"human humanoid interaction"'
 COLS = ['MotionSynthesis-3DCharacter','MotionSynthesis-Robot']
@@ -51,7 +62,7 @@ def ingest(c,raw):
     return count,len(entries),total
 
 def grab(url):
-    req=request.Request(url,headers={'User-Agent':'ResearchAgent/0.1 (personal literature tracker)'})
+    req=request.Request(url,headers={'User-Agent':'SugarResearchScout/0.1 (personal literature tracker)'})
     with request.urlopen(req,timeout=35) as r:return r.read()
 
 def stamp(ts):
@@ -182,7 +193,7 @@ def quota():
                 v=json.loads(line)
                 if v.get('id')==i:return v['result']
             raise ValueError('利用枠の取得に失敗')
-        call(1,'initialize',{'clientInfo':{'name':'research_agent','version':'0.1'}})
+        call(1,'initialize',{'clientInfo':{'name':'sugar_research_scout','version':'0.1'}})
         send({'method':'initialized'})
         return gate(call(2,'account/rateLimits/read',{})['rateLimits'],time.time())
     finally:

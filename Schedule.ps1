@@ -1,6 +1,6 @@
 param([switch]$Remove)
 $ErrorActionPreference = 'Stop'
-$name = 'ResearchAgent-Arxiv'
+$name = 'SugarResearchScout-Arxiv'
 $user = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $scriptFile = Join-Path $PSScriptRoot 'app.py'
 $task = Get-ScheduledTask -TaskName $name -TaskPath '\' -ErrorAction SilentlyContinue
@@ -9,6 +9,9 @@ if ($Remove) {
         Unregister-ScheduledTask -TaskName $name -TaskPath '\' -Confirm
     } else { throw 'No matching task for this installation.' }
     exit
+}
+if (Get-ScheduledTask -TaskName 'ResearchAgent-Arxiv' -TaskPath '\' -ErrorAction SilentlyContinue) {
+    throw 'Remove ResearchAgent-Arxiv from the old installation before registering this task.'
 }
 if ($task) { throw 'Task already exists. Remove the previous schedule first.' }
 $code = 'import sys;print(sys.executable)'

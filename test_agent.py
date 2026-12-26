@@ -75,3 +75,21 @@ class Tests(unittest.TestCase):
     def test_stop(self,run,q):
         with self.assertRaises(ValueError):core.summarize(self.c,self.paper())
         run.assert_not_called()
+
+class DataHomeTests(unittest.TestCase):
+    def test_upgrade(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(core.os.environ, {'LOCALAPPDATA':tmp}, clear=True):
+            base=Path(tmp)
+            new=base/'SugarResearchScout'
+            old=base/'ResearchAgent'
+            self.assertEqual(core.data_home(),new)
+            old.mkdir()
+            (old/'research.db').touch()
+            self.assertEqual(core.data_home(),old)
+            new.mkdir()
+            (new/'research.db').touch()
+            self.assertEqual(core.data_home(),new)
+            core.os.environ['RESEARCH_AGENT_HOME']=str(base/'custom')
+            self.assertEqual(core.data_home(),base/'custom')
+            core.os.environ['SUGAR_RESEARCH_SCOUT_HOME']=str(base/'newcustom')
+            self.assertEqual(core.data_home(),base/'newcustom')
