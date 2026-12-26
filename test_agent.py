@@ -57,11 +57,90 @@ class Tests(unittest.TestCase):
         self.assertEqual(z.call_count,1)
         self.assertEqual(self.paper()['state'],3)
     @patch('core.zot')
-    def test_import(self,z):
-        z.side_effect=[[],dict(name=core.COLS[1],id=1),None,[dict(data=dict(title='Robot motion'),key='X')]]
+    @patch('core.open_pdf.download',return_value=b'%PDF-test')
+    def test_import(self,download,z):
+        z.side_effect=[[],dict(name=core.COLS[1],id=1),None,[dict(data=dict(title='Robot motion'),key='X')],
+                       [],[],None,[dict(data=dict(contentType='application/pdf'))]]
         core.register(self.c,self.approve(),('',core.COLS[1],1))
-        self.assertIn(b'TI  - Robot Motion',z.call_args_list[2].args[1])
+        body=core.json.loads(z.call_args_list[2].args[1])
+        self.assertEqual(body['items'][0]['title'],'Robot Motion')
+        endpoint,data,metadata=z.call_args_list[6].args
+        self.assertEqual(endpoint,'connector/saveAttachment')
+        self.assertEqual(metadata['sessionID'],body['sessionID'])
+        self.assertEqual(metadata['parentItemID'],body['items'][0]['id'])
         self.assertEqual(self.paper()['state'],3)
+
+    def test_alex(self):
+        work=dict(id='https://openalex.org/W123',title='Animation',doi='https://doi.org/10.1/demo',
+                  abstract_inverted_index={'motion':[1],'Human':[0]},
+                  locations=[dict(is_oa=False,pdf_url='https://example.com/paid.pdf')])
+        fetch=Mock(return_value=core.json.dumps(dict(meta=dict(count=1),results=[work])))
+        core.collect_alex(self.c,'recent',fetch)
+        core.collect_alex(self.c,'tick',fetch)
+        fetch.assert_called_once()
+        p=self.c.execute("select * from papers where id='W123'").fetchone()
+        self.assertEqual(p['abstract'],'Human motion')
+        self.assertIn('https://doi.org/10.1/demo',core.ris(p))
+        with patch('open_pdf.download') as get:
+            self.assertFalse(core.attach_pdf(p,'s','k')[0])
+            get.assert_not_called()
+        self.assertEqual(core.ingest_alex(self.c,dict(work,id='W234',title='Another title')),0)
+        self.assertEqual(core.ingest_alex(self.c,dict(work,id='W345',title='Robot Motion',doi=None)),0)
+        self.assertIsNone(self.c.execute('select * from history where query=?',(core.DEFAULT,)).fetchone())
+
+    @patch('core.zot')
+    @patch('core.open_pdf.download',side_effect=[ValueError('403'),b'%PDF-doc'])
+    def test_pdf_alternative(self,download,z):
+        p=dict(self.paper(),id='W51',pdf='https://example.org/a\nhttps://example.org/b')
+        z.side_effect=[[],[],None,[dict(data=dict(contentType='application/pdf'))]]
+        self.assertTrue(core.attach_pdf(p,'session','key')[0])
+        self.assertEqual(z.call_args_list[2].args[2]['url'],'https://example.org/b')
+
+    @patch('core.zot')
+    @patch('core.open_pdf.download',side_effect=TimeoutError())
+    def test_pdf_failure(self,download,z):
+        z.side_effect=[[],dict(name=core.COLS[1],id=1),None,[dict(data=dict(title='Robot motion'),key='X')],[]]
+        msg=core.register(self.c,self.approve(),('',core.COLS[1],1))
+        self.assertIn('手動',msg)
+        self.assertEqual(self.paper()['state'],3)
+        self.assertEqual(self.c.execute('select id from manual_pdf').fetchone()[0],self.paper()['id'])
+
+    def test_pdf_rejections(self):
+        for url in ['http://example.com/','https://127.0.0.1/','https://[::1]/']:
+            with self.assertRaises((OSError,ValueError)):core.open_pdf.download(url)
+        with patch('open_pdf.PublicHTTPS') as conn:
+            response=conn.return_value.getresponse.return_value.__enter__.return_value
+            response.status=200
+            response.length=None
+            response.read.return_value=b'<html>Login</html>'
+            with self.assertRaises(ValueError):core.open_pdf.download('https://example.org/')
+    @patch('app.existing',return_value='ABCDEFGH')
+    @patch('app.zot')
+    @patch('app.mb.askyesno',return_value=False)
+    @patch('app.webbrowser.open')
+    @patch('app.os.startfile',create=True)
+    def test_plugin_opt_in(self,start,browser,ask,zot,existing):
+        ui=Mock(busy=False)
+        ui.work.side_effect=lambda fn,done:done(fn(self.c))
+        paper=dict(self.paper())
+        app.UI.plugin(ui,paper)
+        existing.assert_not_called()
+        paper['state']=3
+        with self.c:self.c.execute('insert into manual_pdf values(?)',(paper['id'],))
+        zot.return_value=[]
+        app.UI.plugin(ui,paper)
+        self.assertIn('PDF未添付',ask.call_args.args[1])
+        start.assert_not_called()
+        browser.assert_not_called()
+        ask.return_value=True
+        zot.return_value=[{'data':{'contentType':'application/pdf'}}]
+        app.UI.plugin(ui,paper)
+        start.assert_called_once_with('zotero://select/library/items/ABCDEFGH')
+        self.assertIsNone(self.c.execute('select * from manual_pdf').fetchone())
+        browser.assert_not_called()
+        zot.return_value=[]
+        app.UI.plugin(ui,paper)
+        browser.assert_called_once_with('https://arxiv.org/pdf/2501.12345')
     def test_limit(self):
         a=dict(primary=dict(windowDurationMins=300,usedPercent=30,resetsAt=123),secondary=dict(windowDurationMins=10080,usedPercent=60,resetsAt=604800))
         self.assertFalse(core.gate(a,0)[0])

@@ -15,7 +15,11 @@ if (Get-ScheduledTask -TaskName 'ResearchAgent-Arxiv' -TaskPath '\' -ErrorAction
 }
 if ($task) { throw 'Task already exists. Remove the previous schedule first.' }
 $code = 'import sys;print(sys.executable)'
-if (Get-Command py -ErrorAction SilentlyContinue) { $exe = py -3 -c $code }
+if (Get-Command uv.exe -ErrorAction SilentlyContinue) {
+    $exe = uv.exe run --directory $PSScriptRoot --locked python -c $code
+    if ($LASTEXITCODE -ne 0) { throw 'uv failed to prepare Python.' }
+}
+elseif (Get-Command py -ErrorAction SilentlyContinue) { $exe = py -3 -c $code }
 else { $exe = python -c $code }
 if (!$exe -or !(Test-Path -LiteralPath $exe)) { throw 'Python 3 not found.' }
 $windowless = Join-Path (Split-Path $exe) 'pythonw.exe'
